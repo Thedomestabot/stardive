@@ -1,0 +1,108 @@
+# Builds unsigned Stardive IPAs on GitHub Actions.
+#
+# Stardive is by Daniel Ou (https://github.com/DanielOu1208/stardive), Apache-2.0.
+# The on-phone runner is iCTRL by OpenMinis (https://github.com/OpenMinis/iCTRL), Apache-2.0.
+# This fork only adds this CI workflow; all app code is theirs.
+#
+# Output matches the upstream releases: both IPAs are ad-hoc signed with no team or
+# provisioning profile. Re-sign them with your own Apple account before installing.
+
+name: Build IPAs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: command -v xcodegen >/dev/null || brew install xcodegen
+
+      - name: Cache idevice framework
+        uses: actions/cache@v4
+        with:
+          path: vendor/iCTRL/Frameworks/IDevice.xcframework
+          key: idevice-${{ hashFiles('vendor/iCTRL/Scripts/fetch-idevice.sh') }}
+
+      - name: Build iCTRL runner (unsigned)
+        working-directory: vendor/iCTRL
+        run: make ipa UNSIGNED=1
+
+      - name: Build Stardive app (unsigned)
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          xcodebuild build \
+            -project Stardive.xcodeproj \
+            -scheme Stardive \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            DEVELOPMENT_TEAM= STARDIVE_BUNDLE_PREFIX=com.example \
+            ARCHS=arm64 > build.log 2>&1 \
+            || { grep -E 'error:' build.log | sort -u | head -40; tail -40 build.log; exit 1; }
+          tail -5 build.log
+
+      - name: Package Stardive.ipa
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/Stardive.app
+          test -d "$APP"
+          find "$APP" -name embedded.mobileprovision -delete
+          # Ad-hoc sign inside out: frameworks, then the widget extension, then the app.
+          find "$APP" -maxdepth 2 -name '*.framework' -type d -exec codesign --force --timestamp=none --sign - {} \;
+          for p in "$APP"/PlugIns/*.appex; do [ -d "$p" ] && codesign --force --timestamp=none --sign - "$p"; done
+          codesign --force --timestamp=none --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          (cd dist && zip -qry Stardive.ipa Payload && rm -rf Payload)
+          cp vendor/iCTRL/release/iCTRLUITests-Runner.ipa dist/
+          cd dist && shasum -a 256 *.ipa > SHA256SUMS && cat SHA256SUMS && ls -lh
+
+      - name: Upload IPAs
+        uses: actions/upload-artifact@v4
+        with:
+          name: stardive-ipas-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Build {0}', github.run_number) }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          make_latest: true
+          files: dist/*
+          body: |
+            Unsigned IPAs built by GitHub Actions from commit ${{ github.sha }}.
+
+            **Credit:** [Stardive](https://github.com/DanielOu1208/stardive) is created by **Daniel Ou** (DanielOu1208) and licensed under Apache 2.0. The on-phone runner is [iCTRL](https://github.com/OpenMinis/iCTRL) by **OpenMinis**, also Apache 2.0. This fork only adds the build workflow.
+
+            - `Stardive.ipa` is the voice app.
+            - `iCTRLUITests-Runner.ipa` reads the screen and performs taps, typing and swipes.
+
+            Verify `SHA256SUMS`, then sign **both** IPAs with your own Apple account before installing (iOS 27 or later). See the [upstream install guide](https://github.com/DanielOu1208/stardive/releases/latest/download/INSTALL.md).

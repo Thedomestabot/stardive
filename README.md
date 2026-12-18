@@ -1,5 +1,10 @@
 # <a name="stardive"></a>![Stardive](docs/images/horizon.jpg)
 
+> [!NOTE]
+> **This is a fork of [DanielOu1208/stardive](https://github.com/DanielOu1208/stardive).** All credit for Stardive goes to its author, **Daniel Ou**, and to **OpenMinis** for [iCTRL](https://github.com/OpenMinis/iCTRL), the on-phone runner. Both are Apache 2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+> This fork only adds a [GitHub Actions workflow](.github/workflows/build-ipas.yml) that builds both unsigned IPAs on every push to `main`. Get them from this fork's [Releases](../../releases) or the workflow run's artifacts, then sign them with your own Apple account.
+
+
 <p align="center">
   <strong>Tell your iPhone what to do, and watch&nbsp;it&nbsp;happen.</strong>
 </p>
