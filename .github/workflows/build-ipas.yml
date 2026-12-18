@@ -78,7 +78,34 @@ jobs:
           mkdir -p dist/Payload
           cp -R "$APP" dist/Payload/
           (cd dist && zip -qry Stardive.ipa Payload && rm -rf Payload)
-          cp vendor/iCTRL/release/iCTRLUITests-Runner.ipa dist/
+          cp vendor/iCTRL/release/iCTRLUITests-Runner.ipa dist/iCTRLUITests-Runner-SideStore.ipa
+
+      - name: Make SideInstaller-compatible runner
+        # iCTRL gives the embedded iCTRLUITests.xctest the same bundle id as the runner.
+        # SideInstaller (isideload) rejects that: every plug-in id must extend the host id.
+        # Here the .xctest becomes <runner id>.xctest; nothing reads that id at runtime.
+        # The unchanged upstream-style runner stays available as iCTRLUITests-Runner-SideStore.ipa.
+        run: |
+          set -euo pipefail
+          PB=/usr/libexec/PlistBuddy
+          WORK="$(mktemp -d)"
+          unzip -q vendor/iCTRL/release/iCTRLUITests-Runner.ipa -d "$WORK"
+          APP="$WORK/Payload/iCTRLUITests-Runner.app"
+          RUNNER_ID="$($PB -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+          for x in "$APP"/PlugIns/*.xctest; do
+            $PB -c "Set :CFBundleIdentifier $RUNNER_ID.xctest" "$x/Info.plist"
+            echo "$(basename "$x") -> $RUNNER_ID.xctest"
+          done
+          sign() { codesign --force --timestamp=none --sign - "$@"; }
+          for d in "$APP"/Frameworks/*.dylib; do [ -f "$d" ] && sign "$d"; done
+          for x in "$APP"/PlugIns/*; do [ -d "$x" ] && sign "$x"; done
+          sign "$APP"
+          codesign --verify --deep --strict "$APP"
+          (cd "$WORK" && zip -qry "$GITHUB_WORKSPACE/dist/iCTRLUITests-Runner.ipa" Payload)
+          rm -rf "$WORK"
+
+      - name: Checksums
+        run: |
           cd dist && shasum -a 256 *.ipa > SHA256SUMS && cat SHA256SUMS && ls -lh
 
       - name: Upload IPAs
@@ -103,6 +130,7 @@ jobs:
             **Credit:** [Stardive](https://github.com/DanielOu1208/stardive) is created by **Daniel Ou** (DanielOu1208) and licensed under Apache 2.0. The on-phone runner is [iCTRL](https://github.com/OpenMinis/iCTRL) by **OpenMinis**, also Apache 2.0. This fork only adds the build workflow.
 
             - `Stardive.ipa` is the voice app.
-            - `iCTRLUITests-Runner.ipa` reads the screen and performs taps, typing and swipes.
+            - `iCTRLUITests-Runner.ipa` reads the screen and performs taps, typing and swipes. Its test bundle id is `<runner id>.xctest`, so SideInstaller and other isideload-based signers accept it.
+            - `iCTRLUITests-Runner-SideStore.ipa` is the same runner with upstream's bundle ids unchanged, for SideStore or iCTRL's `sign-ipa.sh`.
 
             Verify `SHA256SUMS`, then sign **both** IPAs with your own Apple account before installing (iOS 27 or later). See the [upstream install guide](https://github.com/DanielOu1208/stardive/releases/latest/download/INSTALL.md).
