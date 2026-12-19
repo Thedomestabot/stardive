@@ -4,9 +4,10 @@ import Foundation
 // depends only on this one:
 //
 //   RunnerClient   implements PhoneControl against the on-phone iCTRL runner
-//   ActionModels   implements ActionModel against hosted models
-//   SonioxSpeech   implements SpeechRecognizing against Soniox
-//   AgentLoop      drives a PhoneControl with an ActionModel and reports AgentStatus
+//   PhoneAgent     drives a PhoneControl with Gemini (function calling) until a request is done
+//
+// ActionModel, SpeechRecognizing and AgentStatus below are kept from the original design and
+// are not used by the Gemini rewrite.
 
 // MARK: - What the agent sees
 

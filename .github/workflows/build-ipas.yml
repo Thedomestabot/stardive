@@ -1,8 +1,8 @@
 # Builds unsigned Stardive IPAs on GitHub Actions.
 #
-# Stardive is by Daniel Ou (https://github.com/DanielOu1208/stardive), Apache-2.0.
+# Stardive was created by Daniel Ou (https://github.com/DanielOu1208/stardive), Apache-2.0.
 # The on-phone runner is iCTRL by OpenMinis (https://github.com/OpenMinis/iCTRL), Apache-2.0.
-# This fork only adds this CI workflow; all app code is theirs.
+# This fork rewrites the app around free Gemini models and adds this CI workflow.
 #
 # Output matches the upstream releases: both IPAs are ad-hoc signed with no team or
 # provisioning profile. Re-sign them with your own Apple account before installing.
@@ -15,6 +15,8 @@ on:
     branches: [main]
     tags: ['v*']
     paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
 
 permissions:
   contents: write
@@ -24,7 +26,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test-agent:
+    # The agent core is plain Swift, so its tests run on Linux in seconds.
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test PhoneAgent
+        working-directory: Core/PhoneAgent
+        run: swift test
+
   build:
+    needs: test-agent
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -116,7 +129,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish release
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
@@ -127,9 +140,9 @@ jobs:
           body: |
             Unsigned IPAs built by GitHub Actions from commit ${{ github.sha }}.
 
-            **Credit:** [Stardive](https://github.com/DanielOu1208/stardive) is created by **Daniel Ou** (DanielOu1208) and licensed under Apache 2.0. The on-phone runner is [iCTRL](https://github.com/OpenMinis/iCTRL) by **OpenMinis**, also Apache 2.0. This fork only adds the build workflow.
+            **Credit:** [Stardive](https://github.com/DanielOu1208/stardive) was created by **Daniel Ou** (DanielOu1208) and is licensed under Apache 2.0. The on-phone runner is [iCTRL](https://github.com/OpenMinis/iCTRL) by **OpenMinis**, also Apache 2.0. This fork rewrites the app to run on free Gemini models and adds the build workflow.
 
-            - `Stardive.ipa` is the voice app.
+            - `Stardive.ipa` is the voice app. It needs a free Google AI Studio key (aistudio.google.com/apikey); no OpenRouter account.
             - `iCTRLUITests-Runner.ipa` reads the screen and performs taps, typing and swipes. Its test bundle id is `<runner id>.xctest`, so SideInstaller and other isideload-based signers accept it.
             - `iCTRLUITests-Runner-SideStore.ipa` is the same runner with upstream's bundle ids unchanged, for SideStore or iCTRL's `sign-ipa.sh`.
 

@@ -1,55 +1,46 @@
-import SonioxSpeech
 import SwiftUI
 
 struct ContentView: View {
-    @EnvironmentObject private var session: SessionController
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var preferences: Preferences
     @State private var showingSettings = false
+    @State private var typed = ""
+    @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 6) {
-                Text("Stardive")
-                    .font(.largeTitle.weight(.bold))
-                    .frame(maxWidth: .infinity)
-                    .overlay(alignment: .trailing) {
-                        Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.glass)
-                            .buttonBorderShape(.circle)
-                            .controlSize(.large)
-                            .accessibilityIdentifier("settings")
-                            .disabled(!session.canConfigure)
-                            .padding(.trailing, 20)
-                    }
-                Text(session.isRunning || session.isStarting ? session.label : "Tap Talk, then leave the app and speak.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.top, 40)
+        VStack(spacing: 16) {
+            header
 
-            LevelBar(level: session.isRunning ? session.level : 0)
-                .frame(height: 6)
-                .padding(.horizontal, 48)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    ModelPickers()
-                        .disabled(!session.canConfigure)
-
-                    ForEach(Array(session.utterances.enumerated()), id: \.offset) { _, text in
-                        Text(text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    if session.isRunning, !session.heard.isEmpty, session.heard != session.utterances.last {
-                        Text(session.heard)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                    }
+            if !preferences.hasKey {
+                Button { showingSettings = true } label: {
+                    Label("Add your free Gemini key to get started", systemImage: "key.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(12)
+                        .background(.green.opacity(0.18), in: .rect(cornerRadius: 12))
                 }
+                .buttonStyle(.plain)
                 .padding(.horizontal, 20)
+            }
+
+            StatusCard()
+                .padding(.horizontal, 20)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        if session.entries.isEmpty {
+                            Hints().padding(.top, 8)
+                        }
+                        ForEach(session.entries) { entry in
+                            EntryRow(entry: entry).id(entry.id)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .onChange(of: session.entries.count) {
+                    if let last = session.entries.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                }
             }
 
             if !session.problem.isEmpty {
@@ -60,149 +51,172 @@ struct ContentView: View {
                     .padding(.horizontal, 24)
             }
 
+            inputBar
+        }
+        .sheet(isPresented: $showingSettings) {
+            SettingsView()
+        }
+        .onChange(of: session.canConfigure) { _, idle in
+            if !idle { showingSettings = false }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Stardive").font(.largeTitle.weight(.bold))
+                Text(preferences.model.title + " · free")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .disabled(!session.canConfigure)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+    }
+
+    private var inputBar: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                TextField("Or type a request…", text: $typed)
+                    .focused($typing)
+                    .submitLabel(.go)
+                    .onSubmit(send)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(.white.opacity(0.08), in: .capsule)
+                Button("Send", systemImage: "arrow.up.circle.fill", action: send)
+                    .labelStyle(.iconOnly)
+                    .font(.title)
+                    .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty || session.isStarting)
+            }
+
             Button {
                 Task {
                     if session.isRunning || session.isStarting { await session.stop() } else { await session.start() }
                 }
             } label: {
-                Label(buttonTitle, systemImage: session.isRunning || session.isStarting ? "stop.fill" : "waveform")
+                Label(talkTitle, systemImage: session.isRunning || session.isStarting ? "stop.fill" : "waveform")
                     .font(.title3.weight(.semibold))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
+                    .padding(.vertical, 14)
             }
             .buttonStyle(.borderedProminent)
             .tint(session.isRunning || session.isStarting ? .red : .blue)
-            .disabled(session.isStopping)
-            .accessibilityIdentifier("talk-button")
-            .padding(.horizontal, 24)
-            .padding(.bottom, 24)
         }
-        .accessibilityHidden(showingSettings)
-        .sheet(isPresented: $showingSettings) {
-            SettingsView()
-                .disabled(!session.canConfigure)
-        }
-        .onChange(of: session.canConfigure) { _, idle in
-            if !idle { showingSettings = false }
-        }
-        .onChange(of: session.actionChoice) { session.settingsDidChange() }
-        .onChange(of: session.voiceChoice) { session.settingsDidChange() }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
     }
 
-    private var buttonTitle: String {
+    private var talkTitle: String {
         if session.isStarting { return "Cancel" }
-        if session.isStopping { return "Stopping…" }
         return session.isRunning ? "Stop" : "Talk"
+    }
+
+    private func send() {
+        let text = typed
+        typed = ""
+        typing = false
+        Task { await session.submit(text) }
     }
 }
 
-struct ModelPickers: View {
-    @EnvironmentObject private var session: SessionController
-    @State private var showingActions = false
-
-    private var actionTitle: String {
-        switch session.actionChoice {
-        case .automatic: "Automatic"
-        case .model(let id): session.actionCatalog.model(id).name
-        }
-    }
+private struct StatusCard: View {
+    @EnvironmentObject private var session: Session
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(spacing: 0) {
-                Button {
-                    showingActions = true
-                } label: {
-                    HStack {
-                        Label("Actions", systemImage: "hand.tap")
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Text(actionTitle)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.trailing)
-                            .foregroundStyle(.tint)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.bold())
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.trailing, 8)
-                    .frame(minHeight: 48)
-                    .contentShape(Rectangle())
+            HStack(spacing: 10) {
+                Image(systemName: session.phase.symbol)
+                    .font(.title3)
+                    .foregroundStyle(tint)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(session.status).font(.headline)
+                Spacer()
+                if let seconds = session.countdown {
+                    Button("Cancel (\(seconds))", systemImage: "xmark") { session.cancelPendingAction() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.orange)
+                        .controlSize(.small)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("action-model")
-                .sheet(isPresented: $showingActions) {
-                    ActionModelPicker(catalog: session.actionCatalog)
-                }
-                .onChange(of: session.canConfigure) { _, idle in
-                    if !idle { showingActions = false }
-                }
-                Divider()
-                LabeledContent {
-                    Picker("Voice input", selection: $session.voiceChoice) {
-                        ForEach([VoiceChoice.automatic, .soniox, .apple], id: \.self) { choice in
-                            Text(choice.title).tag(choice)
-                        }
-                        Section("OpenRouter · Live (alpha)") {
-                            options(live: true)
-                        }
-                        Section("OpenRouter · After a pause") {
-                            options(live: false)
-                        }
-                    }
-                    .labelsHidden()
-                    .accessibilityIdentifier("voice-model")
-                } label: {
-                    Label("Voice input", systemImage: "waveform")
-                }
-                .frame(minHeight: 48)
             }
-            .pickerStyle(.menu)
-            .buttonStyle(.borderless)
-            .padding(.leading, 16)
-            .padding(.trailing, 8)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
-
-            Text(hint)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
+            if session.isRunning {
+                GeometryReader { geometry in
+                    Capsule().fill(.white.opacity(0.08))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.cyan)
+                                .frame(width: max(6, geometry.size.width * CGFloat(session.level)))
+                                .animation(.linear(duration: 0.1), value: session.level)
+                        }
+                }
+                .frame(height: 6)
+            }
+            if !session.heard.isEmpty {
+                Text(session.heard).foregroundStyle(.secondary)
+            }
         }
+        .padding(14)
+        .background(.white.opacity(0.06), in: .rect(cornerRadius: 16))
     }
 
-    private func options(live: Bool) -> some View {
-        ForEach(OpenRouterSpeechRecognizer.Model.allCases.filter { $0.isLive == live }, id: \.self) { model in
-            let choice = VoiceChoice.openRouter(model)
-            Text(choice.title).tag(choice)
-        }
-    }
-
-    private var hint: String {
-        if session.isRunning { return "Stop the session to change models." }
-        switch session.voiceChoice {
-        case .automatic: return "Automatic uses Soniox when a key is available, otherwise Apple Speech."
-        case .apple: return "Apple Speech uses on-device recognition when available."
-        case .soniox: return "Live transcription with your Soniox key."
-        case .openRouter(let model):
-            return model.isLive
-                ? "Live audio goes to OpenRouter. Requires Realtime access and bills while connected."
-                : "OpenRouter transcribes each command after you pause. Use the Stop button for an immediate stop."
+    private var tint: Color {
+        switch session.phase {
+        case .listening: .cyan
+        case .thinking: .indigo
+        case .acting: .blue
+        case .confirming: .orange
+        case .done: .green
+        case .error: .red
         }
     }
 }
 
-private struct LevelBar: View {
-    let level: Float
+private struct EntryRow: View {
+    let entry: Session.Entry
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.12))
-                Capsule()
-                    .fill(.cyan)
-                    .frame(width: max(6, proxy.size.width * CGFloat(level)))
-                    .animation(.linear(duration: 0.1), value: level)
+        switch entry.kind {
+        case .you:
+            Text(entry.text)
+                .padding(10)
+                .background(.blue.opacity(0.25), in: .rect(cornerRadius: 12))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        case .step:
+            Label(entry.text, systemImage: "hand.tap")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        case .reply:
+            Text(entry.text)
+                .padding(10)
+                .background(.white.opacity(0.08), in: .rect(cornerRadius: 12))
+        case .problem:
+            Label(entry.text, systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote)
+                .foregroundStyle(.orange)
+        }
+    }
+}
+
+private struct Hints: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Try saying").font(.subheadline.weight(.semibold))
+            ForEach(["“What's 25 times 17 on the calculator?”",
+                     "“Open Settings and turn on Dark Mode.”",
+                     "“Set a timer for 10 minutes.”",
+                     "“Search YouTube for lo-fi beats.”"], id: \.self) { hint in
+                Text(hint).foregroundStyle(.secondary)
             }
+            Text("Say “stop” any time. Anything that sends, pays or deletes waits 3 seconds so you can cancel.")
+                .font(.footnote)
+                .foregroundStyle(.tertiary)
+                .padding(.top, 4)
         }
     }
 }

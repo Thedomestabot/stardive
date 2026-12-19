@@ -8,12 +8,8 @@ packages:
     path: Core/StardiveProtocol
   RunnerClient:
     path: Core/RunnerClient
-  ActionModels:
-    path: Core/ActionModels
-  AgentLoop:
-    path: Core/AgentLoop
-  SonioxSpeech:
-    path: Core/SonioxSpeech
+  PhoneAgent:
+    path: Core/PhoneAgent
 # The signing team and the bundle prefix come from Config/Local.xcconfig, which is not tracked.
 configFiles:
   Debug: Config/Stardive.xcconfig
@@ -22,7 +18,7 @@ settings:
   base:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "2.0.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Stardive:
@@ -33,9 +29,7 @@ targets:
       - target: StardiveWidgets
       - package: StardiveProtocol
       - package: RunnerClient
-      - package: ActionModels
-      - package: AgentLoop
-      - package: SonioxSpeech
+      - package: PhoneAgent
     info:
       path: App/Info.plist
       properties:
@@ -54,16 +48,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).stardive
         TARGETED_DEVICE_FAMILY: "1"
-  StardiveTests:
-    type: bundle.unit-test
-    platform: iOS
-    sources: [AppTests]
-    dependencies:
-      - target: Stardive
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).stardive.tests
   StardiveWidgets:
     type: app-extension
     platform: iOS
@@ -88,5 +72,3 @@ schemes:
         Stardive: all
     run:
       config: Debug
-    test:
-      targets: [StardiveTests]

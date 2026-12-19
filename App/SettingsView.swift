@@ -1,217 +1,179 @@
+import PhoneAgent
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var preferences: Preferences
+    @EnvironmentObject private var session: Session
+    @State private var confirmingForget = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach(KeyProvider.allCases, id: \.self) { provider in
-                        ProviderRow(provider: provider)
+                    NavigationLink {
+                        KeyEditor()
+                    } label: {
+                        HStack {
+                            Label("Google AI Studio key", systemImage: "key.fill")
+                            Spacer()
+                            Text(preferences.hasKey ? "Saved" : "Add")
+                                .foregroundStyle(preferences.hasKey ? Color.green : Color.accentColor)
+                        }
                     }
                 } header: {
-                    Text("API Keys")
+                    Text("Gemini")
                 } footer: {
-                    Label("Keys are stored in this iPhone’s Keychain.", systemImage: "lock.fill")
+                    Text("Free from aistudio.google.com, no card needed. Kept in this iPhone's Keychain.")
                 }
 
-                Section("Models") {
-                    ModelPickers()
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                Section {
+                    ForEach(GeminiModel.allCases, id: \.self) { model in
+                        Button {
+                            preferences.model = model
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(model.title).foregroundStyle(.primary)
+                                    Text(model.blurb).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if preferences.model == model {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                    }
+                    Toggle("Use a backup model when out of quota", isOn: $preferences.useBackupModel)
+                    Picker("Thinking", selection: $preferences.thinking) {
+                        Text("Minimal (fastest)").tag("minimal")
+                        Text("Low").tag("low")
+                        Text("Medium").tag("medium")
+                        Text("High (most careful)").tag("high")
+                    }
+                } header: {
+                    Text("Model")
+                } footer: {
+                    Text("The backup is \(preferences.backupModel.title), which has its own free quota. More thinking is more accurate but slower.")
+                }
+
+                Section {
+                    Button("Forget runner pairing", role: .destructive) { confirmingForget = true }
+                } header: {
+                    Text("iCTRL runner")
+                } footer: {
+                    Text("Stardive will ask the runner to pair again next time you tap Talk.")
+                }
+
+                Section("Privacy") {
+                    Text("While a request runs, Stardive sends screenshots and the on-screen text of your iPhone to Google's Gemini API. On the free tier Google may use that data to improve its products, so don't use Stardive on screens you wouldn't share. Speech is recognised by Apple, on-device when supported.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Credits") {
+                    Text("Stardive was created by Daniel Ou (github.com/DanielOu1208/stardive). The on-phone runner is iCTRL by OpenMinis (github.com/OpenMinis/iCTRL). Both Apache 2.0. This version swaps in free Gemini models.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Settings")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") { dismiss() }
-                        .accessibilityIdentifier("settings-done")
                 }
             }
-        }
-    }
-}
-
-private struct ProviderRow: View {
-    let provider: KeyProvider
-    @State private var saved = false
-
-    var body: some View {
-        NavigationLink {
-            KeyEditor(provider: provider, saved: $saved)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: provider == .openRouter ? "arrow.triangle.branch" : "waveform")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(provider == .openRouter ? Color.blue : Color.indigo, in: .rect(cornerRadius: 9))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(provider.rawValue)
-                    Text(provider == .openRouter ? "Actions and voice input" : "Optional live transcription")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if saved {
-                    Label("Saved", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.green)
-                } else {
-                    Text("Add").foregroundStyle(.tint)
-                }
+            .alert("Forget the runner pairing?", isPresented: $confirmingForget) {
+                Button("Forget", role: .destructive) { session.forgetRunner() }
+                Button("Cancel", role: .cancel) {}
             }
-            .padding(.vertical, 5)
+            .disabled(!session.canConfigure)
         }
-        .accessibilityIdentifier("provider-\(provider.account.rawValue)")
-        .onAppear { saved = SecretStore.get(provider.account) != nil }
     }
 }
 
 private struct KeyEditor: View {
-    let provider: KeyProvider
-    @Binding var saved: Bool
-    @EnvironmentObject private var session: SessionController
+    @EnvironmentObject private var preferences: Preferences
     @State private var draft = ""
-    @State private var replacing = false
-    @State private var confirmingRemoval = false
-    @State private var testing = false
-    @State private var result: KeyProvider.Check?
-    @State private var storageError: String?
+    @State private var checking = false
+    @State private var result: GeminiClient.KeyCheck?
+    @State private var saveFailed = false
 
-    private var editing: Bool { !saved || replacing }
-    private var input: String? { KeyProvider.cleaned(draft) }
+    private var cleaned: String? {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value.utf8.allSatisfy({ (33...126).contains($0) }) else { return nil }
+        return value
+    }
 
     var body: some View {
         Form {
             Section {
-                if editing {
-                    HStack {
-                        Image(systemName: "key.fill").foregroundStyle(.secondary)
-                        SecureField(replacing ? "New API key" : "Paste API key", text: $draft)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .privacySensitive()
-                            .accessibilityIdentifier("key-input")
-                            .onChange(of: draft) { resetFeedback() }
-                    }
-                    if !draft.isEmpty && input == nil {
-                        Text("Enter a single key without spaces.").foregroundStyle(.red)
-                    }
-                    Button(replacing ? "Save Replacement" : "Save Key", action: save)
-                        .disabled(input == nil || result == .rejected)
-                        .accessibilityIdentifier("save-key")
-                    if replacing {
-                        Button("Cancel Replacement", role: .cancel) { finishEditing() }
-                    }
-                } else {
-                    Label("Saved in Keychain", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                    Button("Replace Key") {
-                        resetFeedback()
-                        replacing = true
-                    }
+                Link(destination: URL(string: "https://aistudio.google.com/apikey")!) {
+                    Label("Get a free key from Google AI Studio", systemImage: "arrow.up.right.square")
                 }
-            } header: {
-                Text("API Key")
             } footer: {
-                if replacing {
-                    Text("The saved key stays in use until you save its replacement.")
-                } else {
-                    Text(provider == .openRouter
-                         ? "OpenRouter powers actions and can also transcribe your voice."
-                         : "Soniox transcribes as you speak. Without a key, Automatic uses Apple Speech.")
-                }
+                Text("Sign in with your Google account, tap Create API key, then copy it and paste it below.")
             }
 
             Section {
+                SecureField(preferences.hasKey ? "Paste a new key to replace it" : "Paste API key", text: $draft)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .privacySensitive()
+                    .onChange(of: draft) { result = nil }
                 Button {
-                    resetFeedback()
-                    testing = true
+                    Task { await saveAndCheck() }
                 } label: {
                     HStack {
-                        Label("Test Connection", systemImage: "network")
+                        Text("Save and test")
                         Spacer()
-                        if testing { ProgressView() }
+                        if checking { ProgressView() }
                     }
                 }
-                .disabled(editing && input == nil)
-                .accessibilityIdentifier("test-key")
+                .disabled(cleaned == nil || checking)
                 if let result {
                     Label(result.message, systemImage: result == .accepted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(result == .accepted ? Color.green : Color.orange)
                         .font(.subheadline)
                 }
-            } footer: {
-                Text("Checks the key with \(provider.rawValue) without sending audio or screenshots.")
+                if saveFailed {
+                    Text("Couldn't save to the Keychain. Try again.").foregroundStyle(.red)
+                }
+            } header: {
+                Text("API key")
             }
 
-            Section {
-                Link(destination: provider.dashboard) {
-                    Label("Get API key from \(provider.rawValue)", systemImage: "arrow.up.right.square")
-                }
-                if !editing {
-                    Button("Remove Key", role: .destructive) { confirmingRemoval = true }
-                        .accessibilityIdentifier("remove-key")
+            if preferences.hasKey {
+                Section {
+                    Button("Test saved key") {
+                        Task {
+                            guard let key = Keychain.get(.geminiKey) else { return }
+                            checking = true
+                            result = await GeminiClient.check(key: key)
+                            checking = false
+                        }
+                    }
+                    Button("Remove key", role: .destructive) {
+                        Keychain.remove(.geminiKey)
+                        preferences.keyDidChange()
+                        result = nil
+                    }
                 }
             }
         }
-        .disabled(testing)
-        .navigationTitle(provider.rawValue)
-        .task(id: testing) {
-            guard testing else { return }
-            guard let key = editing ? input : SecretStore.get(provider.account) else {
-                storageError = "Couldn’t read the key. Reopen Settings and try again."
-                testing = false
-                return
-            }
-            let check = await provider.check(key: key)
-            guard !Task.isCancelled else { return }
-            result = check
-            testing = false
-        }
-        .alert("Remove \(provider.rawValue) key?", isPresented: $confirmingRemoval) {
-            Button("Remove", role: .destructive) {
-                guard session.canConfigure else { return }
-                guard SecretStore.remove(provider.account) else {
-                    storageError = "Couldn’t remove the key. Try again."
-                    return
-                }
-                saved = false
-                finishEditing()
-                session.settingsDidChange()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This deletes the key from this iPhone. It won’t revoke it at \(provider.rawValue).")
-        }
-        .alert("Keychain", isPresented: Binding(get: { storageError != nil }, set: { if !$0 { storageError = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(storageError ?? "")
-        }
+        .navigationTitle("Gemini key")
     }
 
-    private func save() {
-        guard session.canConfigure, let input else { return }
-        guard SecretStore.set(input, for: provider.account) else {
-            storageError = "Couldn’t save the key. Try again."
-            return
-        }
-        saved = true
-        finishEditing()
-        session.settingsDidChange()
-    }
-
-    private func finishEditing() {
-        draft = ""
-        replacing = false
-        resetFeedback()
-    }
-
-    private func resetFeedback() {
-        result = nil
-        storageError = nil
+    private func saveAndCheck() async {
+        guard let key = cleaned else { return }
+        checking = true
+        let check = await GeminiClient.check(key: key)
+        checking = false
+        result = check
+        // Keep a key Google rejected out of the Keychain; save it when the check merely couldn't run.
+        guard check != .rejected else { return }
+        saveFailed = !Keychain.set(key, for: .geminiKey)
+        if !saveFailed { draft = "" }
+        preferences.keyDidChange()
     }
 }

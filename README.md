@@ -1,9 +1,8 @@
 # <a name="stardive"></a>![Stardive](docs/images/horizon.jpg)
 
 > [!NOTE]
-> **This is a fork of [DanielOu1208/stardive](https://github.com/DanielOu1208/stardive).** All credit for Stardive goes to its author, **Daniel Ou**, and to **OpenMinis** for [iCTRL](https://github.com/OpenMinis/iCTRL), the on-phone runner. Both are Apache 2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
-> This fork only adds a [GitHub Actions workflow](.github/workflows/build-ipas.yml) that builds both unsigned IPAs on every push to `main`. Get them from this fork's [Releases](../../releases) or the workflow run's artifacts, then sign them with your own Apple account.
-
+> **This is a rewrite of [DanielOu1208/stardive](https://github.com/DanielOu1208/stardive) that runs for free on Google's Gemini models.** Stardive was created by **Daniel Ou**, and the on-phone runner is [iCTRL](https://github.com/OpenMinis/iCTRL) by **OpenMinis**. Both are Apache 2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+> This fork replaces the OpenRouter, Soniox and Cerebras parts with a free [Google AI Studio](https://aistudio.google.com/apikey) key and Apple Speech, keeps iCTRL, and builds both unsigned IPAs with a [GitHub Actions workflow](.github/workflows/build-ipas.yml). Get them from this fork's [Releases](../../releases), then sign them with your own Apple account.
 
 <p align="center">
   <strong>Tell your iPhone what to do, and watch&nbsp;it&nbsp;happen.</strong>
@@ -52,24 +51,24 @@ Stardive is a voice agent that runs on your iPhone. Tell it what you want to do 
 
 ## Features
 
-- **Starts before you finish.** With live transcription, a turn can begin two words into your sentence. Safe steps, like opening an app, run at once; typing and anything risky wait for the whole sentence.
-- **Fast.** On an iPhone 15 Pro Max, the first action arrived 0.3 to 0.5 seconds after the model was asked.
-- **Acts as the answer streams.** The model replies in plain action lines that run as they arrive, and consecutive taps reach the phone in one request.
-- **Interruptible.** Speak to change course. Once transcribed, "stop", "home" and "scroll down" run without calling the action model.
-- **A countdown before anything risky.** Sending, posting, paying and deleting wait three seconds, with Cancel in the island.
+- **Free to run.** Actions come from Gemini through a free Google AI Studio key, with no card on file. Voice is Apple Speech, on-device when your iPhone supports it. No OpenRouter account.
+- **Talk or type.** Say what you want, or type it in the app.
+- **Sees the screen.** Each step sends Gemini a screenshot and a numbered list of what's on screen. Gemini answers with function calls (tap, type, swipe, open an app, finish), so there's no fragile text format to parse.
+- **Backup model.** When one model's free quota runs out, Stardive asks another free model with its own quota.
+- **A countdown before anything risky.** Sending, posting, paying and deleting wait three seconds, with Cancel in the app and the Dynamic Island.
+- **Interruptible.** Say "stop", or start a new request to replace the current one.
 - **Dynamic Island.** What it heard, what it's doing, and a Stop button.
-- **No Stardive account.** Your provider keys stay in the iPhone Keychain.
 
 ## Getting started
 
 ### Download IPAs
 
-To skip compiling, download **both** files from the [latest release](https://github.com/DanielOu1208/stardive/releases/latest):
+To skip compiling, download **both** files from this fork's [latest release](../../releases/latest):
 
-- [Stardive.ipa](https://github.com/DanielOu1208/stardive/releases/latest/download/Stardive.ipa) is the voice app.
-- [iCTRLUITests-Runner.ipa](https://github.com/DanielOu1208/stardive/releases/latest/download/iCTRLUITests-Runner.ipa) reads the screen and performs taps, typing and swipes.
+- `Stardive.ipa` is the voice app.
+- `iCTRLUITests-Runner.ipa` reads the screen and performs taps, typing and swipes. (`iCTRLUITests-Runner-SideStore.ipa` is the same runner with upstream's bundle ids, for SideStore.)
 
-Verify the [checksums](https://github.com/DanielOu1208/stardive/releases/latest/download/SHA256SUMS), then **sign both IPAs with your own Apple account**. The [installation guide](https://github.com/DanielOu1208/stardive/releases/latest/download/INSTALL.md) uses a Mac with Xcode 27 to prepare an iPhone running iOS 27 or later. Windows and Linux setup hasn't been verified.
+Verify the `SHA256SUMS`, then **sign both IPAs with your own Apple account**. The [installation guide](https://github.com/DanielOu1208/stardive/releases/latest/download/INSTALL.md) uses a Mac with Xcode 27 to prepare an iPhone running iOS 27 or later. Windows and Linux setup hasn't been verified.
 
 ### Build from source
 
@@ -78,14 +77,14 @@ To build and sign Stardive yourself, you need:
 - **A Mac with Xcode 27,** signed in with your Apple ID under Xcode → Settings → Accounts.
 - **An iPhone on iOS 27** with Developer Mode on (Settings → Privacy & Security → Developer Mode), connected by cable, unlocked and trusting the Mac. Open Xcode → Window → Devices and Simulators once so Xcode prepares it for development.
 - **[XcodeGen](https://github.com/yonaskolb/XcodeGen) and `iproxy`:** `brew install xcodegen libusbmuxd`. The scripts use the Python 3 that comes with Xcode, with no extra packages.
-- **An [OpenRouter key](https://openrouter.ai/settings/keys)** for actions and optionally voice input. A [Soniox key](https://console.soniox.com/) is optional. Provider charges apply.
+- **A free [Google AI Studio key](https://aistudio.google.com/apikey).** Sign in with a Google account and tap **Create API key**. No card needed.
 
 Then:
 
 1. **Get the code.**
 
    ```sh
-   git clone https://github.com/DanielOu1208/stardive.git
+   git clone https://github.com/Thedomestabot/stardive.git
    cd stardive
    ```
 
@@ -126,53 +125,43 @@ Then:
    tools/run_on_phone.sh
    ```
 
-5. **Add your keys on the iPhone.** Open Stardive, tap the Settings gear, then choose **OpenRouter** under **API Keys**. Paste your key, optionally tap **Test Connection**, then tap **Save Key**. Repeat for **Soniox** if you use it. A connection test checks the key with the provider, not your balance or access to a particular model.
+5. **Add your Gemini key on the iPhone.** Open Stardive, tap the Settings gear, then **Google AI Studio key**. Paste your key and tap **Save and test**. The key stays in this iPhone's Keychain.
 
-   Keys stay in this iPhone’s Keychain. Use **Replace Key** to test a new key before saving it. **Remove Key** deletes the local copy without revoking it at the provider. For debug builds, `tools/push_keys.sh` still accepts `OPENROUTER_API_KEY` and `SONIOX_API_KEY` from your Mac's environment.
-
-6. **Talk.** Choose your [models](#models), close Settings and tap **Talk**. Allow microphone access and approve the app's own pairing request from the runner, then leave the app and speak.
+6. **Talk.** Choose your [model](#models), close Settings and tap **Talk**. Allow microphone access and approve the app's own pairing request from the runner, then leave the app and speak.
 
 The runner stops when the phone restarts; start it again with the `launch` command from step 2. If the Dynamic Island stays empty, turn on Live Activities under Settings → Apps → Stardive.
 
 ## Models
 
-Choose **Actions** and **Voice input** independently in Settings or on the main screen before tapping **Talk**. Stop a session to switch. Stardive remembers both choices on this phone.
+All of these are on Google AI Studio's free tier. Pick one in Settings; Stardive remembers it.
 
-**Actions** decides what to tap, type or swipe. With OpenRouter, **Automatic** tries DeepSeek V4.1 Flash, then GPT-6.1 Terra if the first model fails before acting. Tap **Actions** to choose a specific model instead. Search by model or provider and tap a star to pin a favorite.
-
-The picker refreshes OpenRouter's public catalog when opened. Pull down to refresh manually. It shows chat models that accept text and screenshots and return text. Models outside **Recommended** may not follow Stardive's action format or tap accurately. Prices are base input and output rates in US dollars per million tokens, not quotes. Image fees and provider rates can differ. If the catalog is offline, Stardive keeps the last successful list.
-
-**Routing** tells OpenRouter which endpoint to prefer for the selected model: **Fastest response** (lowest latency, the default), **Fastest generation** (highest token throughput), or **Cheapest** (lowest price). OpenRouter can try other providers of the same model. Only Automatic switches models on failure.
-
-| Voice input | When Stardive gets the words |
+| Model | Good for |
 |---|---|
-| Automatic | Streams through Soniox when its key is present, otherwise uses Apple Speech. |
-| Soniox Realtime or Apple Speech | As you speak. Apple uses on-device recognition when available. |
-| OpenRouter: Scribe v3 Live or Scribe v2 Realtime | As you speak. Requires [Realtime alpha access](https://openrouter.ai/docs/guides/overview/multimodal/realtime). Billing includes silence while connected. |
-| OpenRouter: Whisper v3 Turbo, GPT-4o Mini Transcribe, Nova-3 or Scribe v2 | After a pause. Stardive sends a [recorded command](https://openrouter.ai/docs/guides/overview/multimodal/stt) for transcription. Continuous audio over 30 seconds stops the session instead of executing a fragment. |
+| **Gemini 3.8 Flash** (default) | Most tasks. The smartest free model. |
+| **Gemini 3.6 Flash** | A backup with its own quota. |
+| **Gemini 3.5 Flash-Lite** | The fastest, for simple taps. |
 
-After-pause models don't start early. A spoken “stop” must also be transcribed, so use **Stop** or **Cancel** in the Dynamic Island when timing matters.
+With **Use a backup model** on (the default), a request that hits the free quota is asked again with Flash-Lite, or with 3.8 Flash if Flash-Lite is your main model. **Thinking** trades speed for care: Low is the default.
+
+The free tier has per-minute and per-day request limits, shown in [AI Studio](https://aistudio.google.com/rate-limit). Each step of a task is one request, so a long task uses several. If you add billing to your Google project, the same key keeps working on the paid tier.
 
 ## How it works
 
-The speech recognizer turns your voice into instructions. The loop reads the screen through the runner (a screenshot and a numbered list of what's on it), and a vision model answers with action lines such as `tap 12`, `type "hello"` or `open "Maps"`. The action presets live in [`Presets.swift`](Core/ActionModels/Sources/ActionModels/Presets.swift).
+Apple Speech turns your voice into a request. The agent reads the screen through the runner (a screenshot and a numbered list of what's on it) and sends both to Gemini with a set of functions: `tap_element`, `tap_point`, `type_text`, `swipe`, `open_app`, `go_home`, `wait` and `finish`. Stardive performs the calls, looks again, and repeats until Gemini calls `finish` or 25 steps pass. The prompt and functions live in [`Prompt.swift`](Core/PhoneAgent/Sources/PhoneAgent/Prompt.swift).
 
 | Folder | What's in it |
 |---|---|
 | [`App/`](App), [`Widgets/`](Widgets) | The iPhone app and its Live Activity |
-| [`Core/AgentLoop/`](Core/AgentLoop) | The turn logic: early start, interruption, the risk check |
-| [`Core/ActionModels/`](Core/ActionModels) | The prompt, the streaming parser and the model presets |
+| [`Core/PhoneAgent/`](Core/PhoneAgent) | The Gemini client, the prompt and functions, and the agent loop |
 | [`Core/RunnerClient/`](Core/RunnerClient) | The encrypted connection to the runner |
-| [`Core/SonioxSpeech/`](Core/SonioxSpeech) | Soniox and OpenRouter speech recognition |
-| [`tools/`](tools) | Scripts for running tasks and timing them from a Mac |
-| [`vendor/iCTRL/`](vendor/iCTRL) | The on-phone runner |
+| [`vendor/iCTRL/`](vendor/iCTRL) | The on-phone runner, by OpenMinis |
 
-Each package has its own tests, which run on the Mac without a phone: `cd Core/AgentLoop && swift test`.
+The agent's tests run anywhere Swift does, Linux included, without a phone: `cd Core/PhoneAgent && swift test`.
 
 ## Privacy and safety
 
 - **A model decides the taps.** It can do anything you can do by touching the phone, it makes mistakes, and text on screen can mislead it. The countdown is a check on control names, not a guarantee. Don't leave it unattended.
-- **What leaves the phone:** the selected speech service receives your audio (Soniox, Apple when not on-device, or the transcription provider through OpenRouter). The action model receives the transcript, a screenshot and on-screen text. There is no Stardive server.
+- **What leaves the phone:** Google's Gemini API receives your request, screenshots and on-screen text. **On the free tier, Google may use that data to improve its products**, so don't run Stardive on screens you wouldn't share. Apple receives your audio only when on-device recognition isn't available. There is no Stardive server.
 - **The runner** gives full control of the phone to whoever holds a paired key. Approve only the pairing requests you started.
 
 ## Known limits
@@ -180,7 +169,9 @@ Each package has its own tests, which run on the Mac without a phone: `cd Core/A
 - The runner is started from a Mac, and iOS shows an "Automation Running" banner and dims the screen while it's active.
 - Everything it hears is an instruction, so people talking nearby will interrupt it.
 - No sound cues yet, and a locked phone isn't handled.
+- The free tier's rate limits can pause a long task; wait a minute or switch models.
+- Claude and Gemini consumer subscriptions (Claude Pro/Max, Google AI Pro) can't power third-party apps like this one, which is why Stardive uses an AI Studio API key.
 
 ## License
 
-Stardive's source code uses the [Apache License 2.0](LICENSE). Touch input and screen reading on the phone are provided by [iCTRL](https://github.com/OpenMinis/iCTRL) by OpenMinis, also Apache 2.0, included in `vendor/iCTRL` with one method added for fast grouped taps; see [`vendor/VENDORED.md`](vendor/VENDORED.md). Stardive isn't affiliated with or endorsed by OpenAI.
+Stardive's source code uses the [Apache License 2.0](LICENSE). Stardive was created by Daniel Ou; this fork's Gemini rewrite is by Vic (Thedomestabot). Touch input and screen reading on the phone are provided by [iCTRL](https://github.com/OpenMinis/iCTRL) by OpenMinis, also Apache 2.0, included in `vendor/iCTRL` with one method added for fast grouped taps; see [`vendor/VENDORED.md`](vendor/VENDORED.md). Stardive isn't affiliated with or endorsed by OpenAI.

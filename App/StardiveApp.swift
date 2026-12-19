@@ -3,25 +3,21 @@ import SwiftUI
 
 @main
 struct StardiveApp: App {
-    @StateObject private var session = SessionController.shared
-
-    init() {
-        #if DEBUG
-        DebugServer.shared.start()
-        #endif
-    }
+    @StateObject private var session = Session.shared
+    @StateObject private var preferences = Preferences.shared
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(session)
+                .environmentObject(preferences)
                 .preferredColorScheme(.dark)
         }
     }
 }
 
 /// Starts a session from the Action Button, Shortcuts or Siri. It opens the app because iOS
-/// only lets an app begin recording and request a Live Activity while it is in front.
+/// only lets an app start recording and a Live Activity while it is in front.
 struct StartSessionIntent: AppIntent {
     static var title: LocalizedStringResource = "Start Stardive"
     static var description = IntentDescription("Start listening so you can tell your iPhone what to do.")
@@ -29,7 +25,7 @@ struct StartSessionIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        await SessionController.shared.start()
+        await Session.shared.start()
         return .result()
     }
 }

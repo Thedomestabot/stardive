@@ -8,3 +8,8 @@ licensed under the Apache License, Version 2.0. A modified copy is in vendor/iCT
 commit it was taken from and every change made to it are described in vendor/VENDORED.md,
 and each changed file says so in its first line. iCTRL's licence is in vendor/iCTRL/LICENSE
 and its own third-party acknowledgements are in vendor/iCTRL/NOTICE.md.
+
+This fork (https://github.com/Thedomestabot/stardive) rewrites the app to run on Google's
+Gemini models through a Google AI Studio API key, with Apple Speech for voice. The original
+OpenRouter, Soniox and Cerebras code was removed; App/ and Core/PhoneAgent are new. iCTRL,
+Core/RunnerClient, Core/StardiveProtocol and the Live Activity are kept from the original.
